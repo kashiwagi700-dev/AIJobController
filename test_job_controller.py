@@ -1,6 +1,6 @@
 """架空データで開始・終了・再取得の判定を検証する。"""
 import unittest
-from job_controller import Handoff, Record, Stop, assess, prepare_end, start, verify_end
+from job_controller import Handoff, Record, Stop, assess, prepare_end, start, verify_end, verify_advance, verify_document
 
 
 class ControllerTest(unittest.TestCase):
@@ -56,3 +56,25 @@ class ControllerTest(unittest.TestCase):
             assess("unknown", ())
         with self.assertRaisesRegex(Stop, "INVALID_ERRORS"):
             assess("end", ["DEVELOPMENT_DIFF"])
+
+    def test_ancestry(self):
+        ok = dict(base="a", head="b", ahead_by=2, behind_by=0,
+                  verified_from_source=True)
+        self.assertEqual(verify_advance("a", "b", ok), "FAST_FORWARD")
+        same = dict(base="a", head="a", ahead_by=0, behind_by=0,
+                    verified_from_source=True)
+        self.assertEqual(verify_advance("a", "a", same), "UNCHANGED")
+        for patch in ({"behind_by": 1}, {"ahead_by": 0},
+                      {"verified_from_source": False}, {"head": "c"},
+                      {"ahead_by": True}):
+            with self.subTest(patch=patch), self.assertRaises(Stop):
+                verify_advance("a", "b", {**ok, **patch})
+
+    def test_document_readback(self):
+        self.assertEqual(verify_document("body", "old", "new", "body", "new"), "VERIFIED")
+        for args in (("body", "old", "new", "other", "new"),
+                     ("body", "old", "new", "body", "wrong"),
+                     ("body", "old", "old", "body", "old"),
+                     ("", "old", "new", "", "new")):
+            with self.subTest(args=args), self.assertRaises(Stop):
+                verify_document(*args)
