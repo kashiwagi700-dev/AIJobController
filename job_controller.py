@@ -94,3 +94,42 @@ def assess(phase: str, errors: tuple[str, ...]) -> str:
     if any(e not in reviewable for e in errors):
         return "STOP"
     return "DIFF_REVIEW_REQUIRED" if errors else "ACTION_REQUIRED"
+
+
+def verify_advance(base: str, head: str, evidence: dict) -> str:
+    """Validate caller-supplied ancestry evidence, without trusting it as auth.
+
+    The caller MUST obtain the evidence from a trusted version-control source.
+    No network calls or repository-specific names are used here.
+    """
+    if not all(isinstance(v, str) and v.strip() for v in (base, head)):
+        raise Stop("INVALID_REVISION")
+    if not isinstance(evidence, dict):
+        raise Stop("ANCESTRY_EVIDENCE_REQUIRED")
+    if (evidence.get("base") != base or evidence.get("head") != head
+            or evidence.get("verified_from_source") is not True
+            or type(evidence.get("ahead_by")) is not int
+            or type(evidence.get("behind_by")) is not int
+            or evidence["behind_by"] != 0):
+        raise Stop("ANCESTRY_EVIDENCE_INVALID")
+    if evidence["ahead_by"] != (0 if base == head else evidence["ahead_by"]):
+        raise Stop("ANCESTRY_EVIDENCE_INVALID")
+    if base != head and evidence["ahead_by"] <= 0:
+        raise Stop("ANCESTRY_EVIDENCE_INVALID")
+    if base == head and evidence["ahead_by"] != 0:
+        raise Stop("ANCESTRY_EVIDENCE_INVALID")
+    return "UNCHANGED" if base == head else "FAST_FORWARD"
+
+
+def verify_document(expected_content: str, expected_version: str,
+                    receipt_version: str, fetched_content: str,
+                    fetched_version: str) -> str:
+    """Require receipt and fresh read-back to match exactly; never retry."""
+    if (not all(isinstance(v, str) and v for v in
+                (expected_content, expected_version, receipt_version,
+                 fetched_content, fetched_version))
+            or receipt_version != fetched_version
+            or expected_content != fetched_content
+            or receipt_version == expected_version):
+        raise Stop("DOCUMENT_REVERIFY_FAILED")
+    return "VERIFIED"
