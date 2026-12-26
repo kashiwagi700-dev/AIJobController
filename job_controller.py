@@ -112,8 +112,6 @@ def verify_advance(base: str, head: str, evidence: dict) -> str:
             or type(evidence.get("behind_by")) is not int
             or evidence["behind_by"] != 0):
         raise Stop("ANCESTRY_EVIDENCE_INVALID")
-    if evidence["ahead_by"] != (0 if base == head else evidence["ahead_by"]):
-        raise Stop("ANCESTRY_EVIDENCE_INVALID")
     if base != head and evidence["ahead_by"] <= 0:
         raise Stop("ANCESTRY_EVIDENCE_INVALID")
     if base == head and evidence["ahead_by"] != 0:
