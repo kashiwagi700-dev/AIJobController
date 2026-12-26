@@ -42,6 +42,16 @@ python demo.py --conflict
 
 現段階では GitHub API への書込やチャットからの自動起動はありません。公開環境には実際の引継ぎ、非公開リポジトリの情報、認証情報を渡さないでください。
 
+## 共通化の進捗（2026-12-26）
+
+既存のPrivate側にある開始・終了の状態判定から、**外部接続しない汎用部分**を `job_controller.assess(phase, errors)` として切り出しました。
+
+- 開始：エラーなし `READY`、差分あり `DIFF_STOP`
+- 終了：エラーなし `ACTION_REQUIRED`、登録版の差分だけなら `DIFF_REVIEW_REQUIRED`、その他は `STOP`
+- 不正な入力は `Stop`。この判定だけでは書込権限を与えません。
+
+現時点では既存 `ContextEngine/sync_controller.py` からの呼出しは未接続です。Private側の実装は変更していません。API書込、正本照合、承認確認、保存後検証は引き続きPrivate側の責務です。テストケースは追加しましたが、この更新時点でPython実行環境による実行結果は未確認です。
+
 ## テスト
 
 ```sh
