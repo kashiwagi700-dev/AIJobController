@@ -1,6 +1,6 @@
 """架空データで開始・終了・再取得の判定を検証する。"""
 import unittest
-from job_controller import Handoff, Record, Stop, prepare_end, start, verify_end
+from job_controller import Handoff, Record, Stop, assess, prepare_end, start, verify_end
 
 
 class ControllerTest(unittest.TestCase):
@@ -43,3 +43,16 @@ class ControllerTest(unittest.TestCase):
             Handoff("1", ("項目",), ("項目",), "確認")
         with self.assertRaises(Stop):
             Handoff("1", (), (), " ")
+
+    def test_assess(self):
+        """The generic decision preserves start/end and fail-closed behavior."""
+        self.assertEqual(assess("start", ()), "READY")
+        self.assertEqual(assess("start", ("DEVELOPMENT_DIFF",)), "DIFF_STOP")
+        self.assertEqual(assess("end", ()), "ACTION_REQUIRED")
+        self.assertEqual(assess("end", ("CONCEPT_DIFF", "DEVELOPMENT_DIFF")), "DIFF_REVIEW_REQUIRED")
+        self.assertEqual(assess("end", ("RULE_SHA_DIFF",)), "STOP")
+        self.assertEqual(assess("end", ("DEVELOPMENT_DIFF", "UNKNOWN",)), "STOP")
+        with self.assertRaisesRegex(Stop, "INVALID_PHASE"):
+            assess("unknown", ())
+        with self.assertRaisesRegex(Stop, "INVALID_ERRORS"):
+            assess("end", ["DEVELOPMENT_DIFF"])
