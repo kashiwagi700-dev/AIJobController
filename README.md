@@ -50,7 +50,7 @@ python demo.py --conflict
 - 終了：エラーなし `ACTION_REQUIRED`、登録版の差分だけなら `DIFF_REVIEW_REQUIRED`、その他は `STOP`
 - 不正な入力は `Stop`。この判定だけでは書込権限を与えません。
 
-現時点では既存 `ContextEngine/sync_controller.py` からの呼出しは未接続です。Private側の実装は変更していません。API書込、正本照合、承認確認、保存後検証は引き続きPrivate側の責務です。テストケースは追加しましたが、この更新時点でPython実行環境による実行結果は未確認です。
+共通判定に加え、`verify_advance`（取得済みの祖先関係証跡の整合性）と `verify_document`（保存応答と再取得本文の一致判定）を切り出しました。いずれも外部通信を行わず、取得証跡の真正性や認可を保証しません。\n\n**切り出し対象の純粋判定ロジックはここで一区切りです。** 既存 `ContextEngine/sync_controller.py` からの呼出しは未接続であり、既存のPrivate側実装は変更していません。正本取得・GitHub compareの取得・承認・認証・保存・再取得の実行はPrivate側に残します。追加した単体テストはコード登録済みですが、Python実行環境によるPASSは未確認です。
 
 ## テスト
 
