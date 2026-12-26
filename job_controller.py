@@ -75,3 +75,22 @@ def verify_end(plan: Record, saved_version: str, fetched: Record, head: str) -> 
     if plan.handoff.revision != head:
         raise Stop("HEAD_CHANGED")
     return "COMPLETE"
+
+
+def assess(phase: str, errors: tuple[str, ...]) -> str:
+    """Classify a verified snapshot without accessing repositories.
+
+    Only version differences are reviewable at shutdown. Unknown failures,
+    missing evidence and malformed input fail closed. This is a reusable
+    decision, not an authorization to write.
+    """
+    if phase not in ("start", "end"):
+        raise Stop("INVALID_PHASE")
+    if not isinstance(errors, tuple) or any(not isinstance(e, str) or not e for e in errors):
+        raise Stop("INVALID_ERRORS")
+    if phase == "start":
+        return "DIFF_STOP" if errors else "READY"
+    reviewable = {"RELATIONSHIP_DIFF", "CONCEPT_DIFF", "DEVELOPMENT_DIFF"}
+    if any(e not in reviewable for e in errors):
+        return "STOP"
+    return "DIFF_REVIEW_REQUIRED" if errors else "ACTION_REQUIRED"
