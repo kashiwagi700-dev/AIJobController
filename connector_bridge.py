@@ -48,3 +48,47 @@ def execute_prepared_document(*, prepare_document, verify_document, snapshot,
     if commit != receipt["commit_sha"]:
         raise Stop("CANONICAL_RECEIPT_MISMATCH")
     return {"status": "DOCUMENT_VERIFIED", "commit_sha": commit}
+
+
+def execute_final_registry(*, prepare_end, verify_end, snapshot, review,
+                           handoff, update_file, fetch_snapshot):
+    """Finalize the canonical registry via connector-only callbacks.
+
+    A no-op update is supported, but still requires fresh full-snapshot
+    verification. This never equates a document write with COMPLETE.
+    """
+    if not all(callable(fn) for fn in (prepare_end, verify_end, update_file, fetch_snapshot)):
+        raise Stop("CONNECTOR_OPERATIONS_REQUIRED")
+    if not isinstance(snapshot, dict) or not isinstance(review, dict) or not isinstance(handoff, dict):
+        raise Stop("CONNECTOR_EVIDENCE_REQUIRED")
+    try:
+        prepared = prepare_end(snapshot, review, handoff)
+    except Exception:
+        raise Stop("CANONICAL_FINAL_PREPARE_STOP") from None
+    if not isinstance(prepared, dict) or prepared.get("status") != "VERIFY_REQUIRED":
+        raise Stop("FINAL_PREPARATION_NOT_READY")
+    args = prepared.get("update")
+    receipt = None
+    if args is not None:
+        if not isinstance(args, dict) or set(args) != {
+                "repository_full_name", "branch", "path", "sha", "content", "message"}:
+            raise Stop("FINAL_PREPARED_ARGS_INVALID")
+        try:
+            receipt = update_file(**args)
+        except Exception:
+            raise Stop("FINAL_WRITE_UNKNOWN_REVERIFY_BEFORE_RETRY") from None
+        if not isinstance(receipt, dict) or not all(
+                isinstance(receipt.get(k), str) and receipt[k]
+                for k in ("commit_sha", "content_sha")):
+            raise Stop("FINAL_WRITE_UNKNOWN_REVERIFY_BEFORE_RETRY")
+    try:
+        fresh = fetch_snapshot()
+    except Exception:
+        raise Stop("FINAL_READBACK_FAILED_NO_RETRY") from None
+    try:
+        result = verify_end(prepared, receipt, fresh)
+    except Exception:
+        raise Stop("CANONICAL_FINAL_VERIFY_STOP") from None
+    if not isinstance(result, dict) or result.get("status") != "COMPLETE":
+        raise Stop("CANONICAL_FINAL_VERIFY_STOP")
+    return {"status": "COMPLETE", "write_performed": args is not None}
