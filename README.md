@@ -148,3 +148,13 @@ python -m unittest -v
 2026-12-27 終了syncのコネクタ接続アダプター試作: Public `connector_bridge.py` に、Private側既存 `sync_controller.prepare_document` / `verify_document` を外部callbackとして利用する `execute_prepared_document` を追加。canonical gate拒否、更新対象変更、書込応答不明、保存後不一致、応答欠落を含む公開側計19件の単体テストが [run 52047267371](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52047267371) でPASS。アダプターは1回の文書書込後に `DOCUMENT_VERIFIED` までを返す。`COMPLETE` は返さず、Private側 `prepare_end` / `verify_end` による台帳最終保存と全参照再照合が別途必要。Private側への実配線、実データを用いた承認付き保存は未実装・未検証。Private本文・秘密鍵はPublic CIに渡していない。
 
 2026-12-27 終了sync最終台帳接続アダプター: `connector_bridge.execute_final_registry` に、Private既存 `sync_controller.prepare_end` / `verify_end` をcallbackで呼ぶ最終更新・全snapshot再取得経路を追加。更新有無の双方で再照合、書込応答不明時の再送禁止、STOP結果のCOMPLETE拒否を含む公開側26件の模擬単体テストが [run 52047395243](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52047395243) でPASS。公開側アダプターの模擬COMPLETEであり、Private実正本の終了sync COMPLETEではない。Privateコネクタでの実呼出し・本人承認済み実差分の書込・再取得は未実施。Private本文と秘密情報は公開CIへ投入していない。
+
+## 2026-12-27 現在位置・本番移行の引継ぎ
+
+本人指示により、この時点の進捗をAIJobControllerの既存READMEに確定記録する。模擬テストの追加を目的化せず、次の工程は**認証済みGitHubコネクタによる本番の終了sync**。本番実行は正本 `ContextEngine/main/sync.md` のジョブコン起動、最新正本・参照・実HEADの再取得、Git祖先関係・実変更・承認範囲の確認、既存 `prewrite_gate.py` と `sync_controller.py` の書込前判定、対象文書のSHA条件付き単回更新、再取得・全参照照合、`verify_end` の `COMPLETE` 確認まで一連で実施する。正常な開発HEAD進行を旧登録SHAとの差だけで拒否しない。失敗時は原因調査・修復・再検証を行い、書込結果不明時は盲目的に再送しない。Private正本の内容や秘密情報を公開CIへ転送せず、Private Actionsを起動しない。
+
+**確認済み**: 開始sync読取・照合 run 52046817047 PASS、終了sync読取専用プレフライト run 52046965021 PASS。公開側共通安全機構・connector_bridge の模擬26件 run 52047395243 PASS。公開側アダプター実装コミット `8e66eeb`、単体試験コミット `4af25a9`。本READMEの更新前は `c5437a8`。
+
+**未確認・未完了**: Private実正本を用いた本番コネクタ接続、実差分の書込前ゲート判定、承認済みPrivate文書の条件付き書込、保存後の全参照再取得と正式 `COMPLETE`。公開側模擬テストの `COMPLETE` を本番完了と混同しない。Private正本への書込は別途明示的な対象・内容・承認確認を必要とする。今回のREADME更新はPublic AIJobControllerのみであり、終了sync実行を意味しない。
+
+**次回再開点**: まず本番終了syncの最新観測を取得し、実際に更新が必要な正本と差分を提示する。書込許可が揃えば承認済み対象のみ更新し、全参照を再取得して `COMPLETE` まで検証する。不要な補助台帳を増やさず、既存READMEとPrivate正本をそれぞれの責務で更新する。
