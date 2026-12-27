@@ -1,3 +1,3 @@
-End sync live canonical inspection
-Request: 2026-12-27-end-02
-Prewrite inspection only; private canonical writes require reviewed authorization.
+Live end sync requested 2026-12-27
+Request: 2026-12-27-end-03
+Canonical writes only through approved connector gate.
