@@ -285,3 +285,61 @@ class FinalRegistryBridgeTest(unittest.TestCase):
         with self.assertRaisesRegex(Stop,"FINAL_WRITE_UNKNOWN_REVERIFY_BEFORE_RETRY"):
             self.run_final(update_file=missing)
         self.assertEqual(self.calls,["prepare","write"])
+
+
+class ProductionConnectorEntrypointTest(unittest.TestCase):
+    def test_canonical_noop_full_cycle(self):
+        from end_sync_integration import finish_live_end_sync
+        calls=[]
+        class Canonical:
+            def run(self, phase, *, snapshot):
+                calls.append("run")
+                return {"status":"ACTION_REQUIRED","checks":{"sha":"same"}}
+            def prepare_end(self, snapshot, review, handoff):
+                calls.append("prepare")
+                return {"status":"VERIFY_REQUIRED","update":None}
+            def verify_end(self, prepared, receipt, snapshot):
+                calls.append("verify")
+                return {"status":"COMPLETE"}
+        review={"approved_scope":True,"reviewed_changes":True,
+                "prior_updates_verified":True,"checks":{"sha":"same"},
+                "handoff":{"date":"2026-12-27"}}
+        result=finish_live_end_sync(
+            canonical=Canonical(),
+            fetch_snapshot=lambda: calls.append("fetch") or {"docs":{}},
+            update_file=lambda **kw: calls.append("write"),
+            review=review, handoff=review["handoff"])
+        self.assertEqual(result,{"status":"COMPLETE","write_performed":False})
+        self.assertEqual(calls,["fetch","run","prepare","fetch","verify"])
+
+    def test_missing_review_never_writes(self):
+        from end_sync_integration import finish_live_end_sync
+        calls=[]
+        with self.assertRaisesRegex(Stop,"EXPLICIT_REVIEW_AND_HANDOFF_REQUIRED"):
+            finish_live_end_sync(
+                canonical=object(),
+                fetch_snapshot=lambda: calls.append("fetch"),
+                update_file=lambda **kw: calls.append("write"),
+                review={}, handoff={})
+        self.assertEqual(calls,[])
+
+    def test_stale_review_never_prepares(self):
+        from end_sync_integration import finish_live_end_sync
+        calls=[]
+        class Canonical:
+            def run(self, phase, *, snapshot):
+                calls.append("run")
+                return {"status":"ACTION_REQUIRED","checks":{"sha":"new"}}
+            def prepare_end(self, *args):
+                calls.append("prepare")
+            def verify_end(self, *args):
+                calls.append("verify")
+        review={"approved_scope":True,"reviewed_changes":True,
+                "prior_updates_verified":True,"checks":{"sha":"old"},
+                "handoff":{"date":"2026-12-27"}}
+        with self.assertRaisesRegex(Stop,"STALE_REVIEW_CHECKS"):
+            finish_live_end_sync(
+                canonical=Canonical(), fetch_snapshot=lambda: {},
+                update_file=lambda **kw: calls.append("write"),
+                review=review, handoff=review["handoff"])
+        self.assertEqual(calls,["run"])
