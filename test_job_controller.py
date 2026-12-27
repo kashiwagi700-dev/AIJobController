@@ -315,9 +315,13 @@ class ProductionConnectorEntrypointTest(unittest.TestCase):
     def test_missing_review_never_writes(self):
         from end_sync_integration import finish_live_end_sync
         calls=[]
+        class Canonical:
+            def run(self, *args, **kwargs): return {}
+            def prepare_end(self, *args): return {}
+            def verify_end(self, *args): return {}
         with self.assertRaisesRegex(Stop,"EXPLICIT_REVIEW_AND_HANDOFF_REQUIRED"):
             finish_live_end_sync(
-                canonical=object(),
+                canonical=Canonical(),
                 fetch_snapshot=lambda: calls.append("fetch"),
                 update_file=lambda **kw: calls.append("write"),
                 review={}, handoff={})
