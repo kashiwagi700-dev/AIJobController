@@ -1,2 +1,3 @@
-T16 GPT-triggered smoke
+T17 repeat GPT-triggered smoke
+Request: T17-20261227-01
 No credentials or private data.
