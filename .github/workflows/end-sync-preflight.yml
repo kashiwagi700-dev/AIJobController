@@ -1,0 +1,90 @@
+name: End sync prewrite preflight (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.jobcon/end-trigger.txt'
+permissions: {}
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Issue scoped GitHub App token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          app-id: '6404388'
+          private-key: ${{ secrets.JOBCON_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+      - name: Inspect canonical references without disclosing private content
+        shell: python
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          import base64, hashlib, json, os, sys
+          from urllib.request import Request, urlopen
+          from urllib.error import HTTPError
+          def api(path):
+              request = Request('https://api.github.com'+path, headers={
+                  'Authorization':'Bearer '+os.environ['APP_TOKEN'],
+                  'Accept':'application/vnd.github+json',
+                  'User-Agent':'AIJobController'})
+              with urlopen(request, timeout=15) as response:
+                  return json.load(response)
+          def stop(code):
+              print('END_SYNC STOP '+code)
+              sys.exit(1)
+          try:
+              scope=api('/installation/repositories')
+              allowed={r['full_name'] for r in scope['repositories']}
+              owner=os.environ['GITHUB_REPOSITORY_OWNER']
+              canonical=owner+'/ContextEngine'
+              if canonical not in allowed: stop('CANONICAL_ACCESS')
+              files=['README.md','sync.md','rules/context.md','projects/freecad_plant.json']
+              docs={}
+              for path in files:
+                  payload=api('/repos/'+canonical+'/contents/'+path+'?ref=main')
+                  if payload.get('encoding')!='base64' or not payload.get('sha'):
+                      stop('INVALID_CANONICAL_DOCUMENT')
+                  docs[path]=base64.b64decode(payload['content']).decode('utf-8')
+              config=json.loads(docs['projects/freecad_plant.json'])
+              refs=config.get('references',{})
+              if not all(k in refs for k in ('relationship','concept','development')):
+                  stop('MISSING_REFERENCES')
+              handoffs=[k for k in config if k.startswith('current_handoff_')]
+              if not handoffs: stop('MISSING_HANDOFF')
+              latest=max(handoffs)
+              handoff=config[latest]
+              if not isinstance(handoff,dict) or not all(isinstance(handoff.get(k),str) and handoff[k].strip() for k in ('confirmed','unverified','next','latest_commit')):
+                  stop('INVALID_HANDOFF')
+              if handoff['latest_commit']!=refs['development'].get('commit'):
+                  stop('HANDOFF_REVISION_DIFF')
+              print('END_SYNC CANONICAL_READ PASS')
+              print('END_SYNC HANDOFF_PRESENT PASS')
+              missing=[k for k in ('relationship','concept','development')
+                       if refs[k].get('repo') not in allowed]
+              if missing:
+                  stop('REFERENCE_ACCESS_INCOMPLETE')
+              for k in ('relationship','concept'):
+                  ref=refs[k]
+                  got=api('/repos/'+ref['repo']+'/contents/'+ref['path']+'?ref='+ref['ref'])
+                  if got.get('sha')!=ref.get('blob'):
+                      print('END_SYNC '+k.upper()+'_DIFF_REVIEW_REQUIRED')
+              ref=refs['development']
+              got=api('/repos/'+ref['repo']+'/git/ref/heads/'+ref['ref'])
+              if got['object']['sha']!=ref.get('commit'):
+                  print('END_SYNC DEVELOPMENT_ADVANCED_REVIEW_REQUIRED')
+              else:
+                  print('END_SYNC DEVELOPMENT_UNCHANGED')
+              print('END_SYNC REFERENCES_OBSERVED PASS')
+              print('END_SYNC HANDOFF_DATE '+handoff.get('date','UNKNOWN'))
+              print('END_SYNC HANDOFF_KEY '+latest)
+              for k in ('confirmed','unverified','next'):
+                  print('END_SYNC '+k.upper()+'_SHA256 '+hashlib.sha256(handoff[k].encode()).hexdigest())
+              print('END_SYNC PREWRITE_REVIEW_REQUIRED')
+          except HTTPError as exc:
+              stop('HTTP_'+str(exc.code))
+          except Exception:
+              stop('UNEXPECTED_ERROR')
