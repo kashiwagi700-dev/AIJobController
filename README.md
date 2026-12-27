@@ -134,3 +134,5 @@ Driveは秘密を含まない設定の受渡しに使う案。発行済みトー
 ```sh
 python -m unittest -v
 ```
+
+2026-12-27 開始sync読取プレフライト: GPTが `.jobcon/start-trigger.txt` を作成し、[run 52046158122](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52046158122) を自動起動。GitHub App短期トークン発行PASS、Private `ContextEngine` の4正本読取PASS、handoff存在確認PASS。`START_SYNC STOP REFERENCE_ACCESS_INCOMPLETE` で安全停止。登録参照先（RelationshipMemory、FreeCAD_Plant_Concept、FreeCAD_Plant）を現在のApp選択リポジトリ2件では網羅できない。権限追加は未承認・未実施。正本の書込なし。次工程は利用者の明示承認後のApp対象追加、再実行、SHA照合の判定確認。READY未達。
