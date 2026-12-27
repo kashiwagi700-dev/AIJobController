@@ -1,4 +1,4 @@
 Start sync read-only preflight
-Request: 2026-12-27-start-02
-App repository selection updated by user.
+Request: 2026-12-27-start-03
+Validate handoff fields and public-safe fingerprints.
 No private data.
