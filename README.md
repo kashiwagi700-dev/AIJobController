@@ -158,3 +158,11 @@ python -m unittest -v
 **未確認・未完了**: Private実正本を用いた本番コネクタ接続、実差分の書込前ゲート判定、承認済みPrivate文書の条件付き書込、保存後の全参照再取得と正式 `COMPLETE`。公開側模擬テストの `COMPLETE` を本番完了と混同しない。Private正本への書込は別途明示的な対象・内容・承認確認を必要とする。今回のREADME更新はPublic AIJobControllerのみであり、終了sync実行を意味しない。
 
 **次回再開点**: まず本番終了syncの最新観測を取得し、実際に更新が必要な正本と差分を提示する。書込許可が揃えば承認済み対象のみ更新し、全参照を再取得して `COMPLETE` まで検証する。不要な補助台帳を増やさず、既存READMEとPrivate正本をそれぞれの責務で更新する。
+
+### 2026-12-27 「終了 sync」実行記録（本番観測・書込未実施）
+
+本人の終了指示を受け、AIJobController `.jobcon/end-trigger.txt` をSHA条件付きで更新してジョブコンを最優先起動（trigger commit `2bf0efeb45bf168860cf28e0b6c36d94620395a2`）。[read-only preflight run 52048115347](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52048115347) は `success`。ログの実行結果は `CANONICAL_READ PASS`、`HANDOFF_PRESENT PASS`、`DEVELOPMENT_UNCHANGED`、`REFERENCES_OBSERVED PASS`、`HANDOFF_DATE 2026-12-25`、`HANDOFF_KEY current_handoff_2026_12_25`、`PREWRITE_REVIEW_REQUIRED`。GitHubコネクタによる個別実取得でも、ContextEngine登録のRelationship blob `e8bd968`、Concept blob `3c61db8` が一致。FreeCAD_Plant開発ブランチの比較は登録 `a390488` 対実HEAD `a390488`、ahead 0 / behind 0、差分なし。ContextEngineの `rules/context.md` blob `6d57958` も台帳のrule_blobと一致。
+
+この区間の実装・単体検証はPublic AIJobControllerのみで、26件の模擬テストPASS（run 52047395243）。本人の本番移行指示と、正式な終了syncの本番完了は区別する。今回Private正本は未更新。現行の終了ジョブは読取専用であり、Private既存 `sync_controller.prepare_end/verify_end` を使った認証済みconnectorの正式終了判定は未実行。したがって **本番終了syncは `PREWRITE_REVIEW_REQUIRED`（未完了）**、`COMPLETE` を宣言しない。
+
+次回再開点: Public側 `connector_bridge` とPrivate側 `sync_controller` の実接続を認証済みconnector経路で行い、本人承認済み対象・差分を確定。必要な正本だけ条件付きで保存し、全参照を再取得して `verify_end` の `COMPLETE` を確認する。既存FreeCAD_PlantのS1/S2引継ぎ `current_handoff_2026_12_25` は維持。Private Actions・Private資産の公開CI転送は禁止。
