@@ -131,3 +131,38 @@ def verify_document(expected_content: str, expected_version: str,
             or receipt_version == expected_version):
         raise Stop("DOCUMENT_REVERIFY_FAILED")
     return "VERIFIED"
+
+
+def guarded_document_update(*, authorize, write_once, fetch_fresh, expected_content,
+                            previous_version, verify_receipt):
+    """Run an externally authorized, single-attempt update with read-back.
+
+    authorize is the caller's canonical prewrite gate, not a boolean flag.
+    No retry is made after an ambiguous response. The caller must supply
+    trusted connector operations and must not publish private data.
+    """
+    if not all(callable(fn) for fn in (authorize, write_once, fetch_fresh, verify_receipt)):
+        raise Stop("OPERATIONS_REQUIRED")
+    if not isinstance(expected_content, str) or not expected_content:
+        raise Stop("CONTENT_REQUIRED")
+    if not isinstance(previous_version, str) or not previous_version:
+        raise Stop("VERSION_REQUIRED")
+    if authorize() is not True:
+        raise Stop("PREWRITE_NOT_AUTHORIZED")
+    try:
+        receipt = write_once()
+    except Exception:
+        raise Stop("WRITE_RESULT_UNKNOWN") from None
+    if not isinstance(receipt, dict) or not isinstance(receipt.get("version"), str):
+        raise Stop("WRITE_RESULT_UNKNOWN")
+    try:
+        fetched = fetch_fresh()
+    except Exception:
+        raise Stop("READBACK_FAILED") from None
+    if not isinstance(fetched, dict):
+        raise Stop("READBACK_FAILED")
+    verify_document(expected_content, previous_version, receipt["version"],
+                    fetched.get("content"), fetched.get("version"))
+    if verify_receipt(receipt, fetched) is not True:
+        raise Stop("RECEIPT_VERIFICATION_FAILED")
+    return "VERIFIED"
