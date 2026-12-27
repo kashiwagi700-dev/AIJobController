@@ -23,7 +23,7 @@ jobs:
         env:
           APP_TOKEN: ${{ steps.app.outputs.token }}
         run: |
-          import base64, json, os, sys
+          import base64, hashlib, json, os, sys
           from urllib.request import Request, urlopen
           from urllib.error import HTTPError
           def api(path):
@@ -55,6 +55,12 @@ jobs:
                   stop('MISSING_REFERENCES')
               handoffs=[k for k in config if k.startswith('current_handoff_')]
               if not handoffs: stop('MISSING_HANDOFF')
+              latest=max(handoffs)
+              handoff=config[latest]
+              if not isinstance(handoff,dict) or not all(isinstance(handoff.get(k),str) and handoff[k].strip() for k in ('confirmed','unverified','next','latest_commit')):
+                  stop('INVALID_HANDOFF')
+              if handoff['latest_commit']!=refs['development'].get('commit'):
+                  stop('HANDOFF_REVISION_DIFF')
               print('START_SYNC CANONICAL_READ PASS')
               print('START_SYNC HANDOFF_PRESENT PASS')
               missing=[k for k in ('relationship','concept','development')
@@ -69,6 +75,10 @@ jobs:
               got=api('/repos/'+ref['repo']+'/git/ref/heads/'+ref['ref'])
               if got['object']['sha']!=ref.get('commit'): stop('DEVELOPMENT_DIFF')
               print('START_SYNC REFERENCES_MATCH PASS')
+              print('START_SYNC HANDOFF_DATE '+handoff.get('date','UNKNOWN'))
+              print('START_SYNC HANDOFF_KEY '+latest)
+              for k in ('confirmed','unverified','next'):
+                  print('START_SYNC '+k.upper()+'_SHA256 '+hashlib.sha256(handoff[k].encode()).hexdigest())
               print('START_SYNC READY')
           except HTTPError as exc:
               stop('HTTP_'+str(exc.code))
