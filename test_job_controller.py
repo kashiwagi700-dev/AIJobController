@@ -135,3 +135,79 @@ class GuardedUpdateTest(unittest.TestCase):
                 fetch_fresh=lambda: {"version":"new","content":"body"},
                 expected_content="body", previous_version="old",
                 verify_receipt=lambda a,b: False)
+
+
+class ConnectorBridgeTest(unittest.TestCase):
+    def setUp(self):
+        from connector_bridge import execute_prepared_document
+        self.execute = execute_prepared_document
+        self.args = dict(repository_full_name="private/repo", branch="main",
+                         path="existing.md", sha="old", content="new body", message="sync")
+        self.target = {k: self.args[k] for k in ("repository_full_name", "branch", "path", "sha")}
+        self.calls = []
+
+    def run_bridge(self, **overrides):
+        def prepare(snapshot, target, review):
+            self.calls.append("gate")
+            return dict(self.args)
+        def update(**kwargs):
+            self.calls.append("write")
+            return dict(commit_sha="commit", content_sha="new")
+        def fetch(args):
+            self.calls.append("read")
+            return dict(repository_full_name=args["repository_full_name"],
+                        branch=args["branch"], path=args["path"],
+                        content="new body", sha="new")
+        def verify(args, receipt, fetched):
+            self.calls.append("verify")
+            if fetched["content"] != args["content"] or fetched["sha"] != receipt["content_sha"]:
+                raise ValueError("mismatch")
+            return receipt["commit_sha"]
+        callbacks=dict(prepare_document=prepare, verify_document=verify,
+                       snapshot={"docs": {}}, target=self.target,
+                       review={"approved_scope": True}, update_file=update, fetch_file=fetch)
+        callbacks.update(overrides)
+        return self.execute(**callbacks)
+
+    def test_verified_document_not_complete(self):
+        result=self.run_bridge()
+        self.assertEqual(result, {"status":"DOCUMENT_VERIFIED","commit_sha":"commit"})
+        self.assertEqual(self.calls, ["gate","write","read","verify"])
+
+    def test_canonical_gate_rejection(self):
+        def reject(*args):
+            self.calls.append("gate")
+            raise PermissionError("private details")
+        with self.assertRaisesRegex(Stop,"^CANONICAL_PREWRITE_STOP$"):
+            self.run_bridge(prepare_document=reject)
+        self.assertEqual(self.calls, ["gate"])
+
+    def test_changed_target_blocks_write(self):
+        self.target["path"]="other.md"
+        with self.assertRaisesRegex(Stop,"PREPARED_TARGET_CHANGED"):
+            self.run_bridge()
+        self.assertEqual(self.calls, ["gate"])
+
+    def test_ambiguous_write_blocks_retry(self):
+        def fail(**kwargs):
+            self.calls.append("write")
+            raise TimeoutError("secret")
+        with self.assertRaisesRegex(Stop,"WRITE_RESULT_UNKNOWN_REVERIFY_BEFORE_RETRY"):
+            self.run_bridge(update_file=fail)
+        self.assertEqual(self.calls, ["gate","write"])
+
+    def test_readback_mismatch_blocks_completion(self):
+        def wrong(args):
+            self.calls.append("read")
+            return {"content":"wrong","sha":"new"}
+        with self.assertRaisesRegex(Stop,"CANONICAL_READBACK_STOP"):
+            self.run_bridge(fetch_file=wrong)
+        self.assertEqual(self.calls, ["gate","write","read","verify"])
+
+    def test_missing_receipt_blocks_readback(self):
+        def missing(**kwargs):
+            self.calls.append("write")
+            return {}
+        with self.assertRaisesRegex(Stop,"WRITE_RESULT_UNKNOWN_REVERIFY_BEFORE_RETRY"):
+            self.run_bridge(update_file=missing)
+        self.assertEqual(self.calls, ["gate","write"])
