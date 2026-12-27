@@ -211,3 +211,77 @@ class ConnectorBridgeTest(unittest.TestCase):
         with self.assertRaisesRegex(Stop,"WRITE_RESULT_UNKNOWN_REVERIFY_BEFORE_RETRY"):
             self.run_bridge(update_file=missing)
         self.assertEqual(self.calls, ["gate","write"])
+
+
+class FinalRegistryBridgeTest(unittest.TestCase):
+    def setUp(self):
+        from connector_bridge import execute_final_registry
+        self.execute=execute_final_registry
+        self.calls=[]
+
+    def run_final(self, update=True, **overrides):
+        def prepare(s, r, h):
+            self.calls.append("prepare")
+            return {"status":"VERIFY_REQUIRED", "update":(
+                dict(repository_full_name="private/registry", branch="main",
+                     path="registry.json", sha="old", content="new", message="sync")
+                if update else None)}
+        def write(**kwargs):
+            self.calls.append("write")
+            return {"commit_sha":"commit","content_sha":"blob"}
+        def fetch():
+            self.calls.append("fetch")
+            return {"fresh":True}
+        def verify(prepared, receipt, fresh):
+            self.calls.append("verify")
+            return {"status":"COMPLETE"}
+        kwargs=dict(prepare_end=prepare, verify_end=verify, snapshot={},
+                    review={}, handoff={}, update_file=write, fetch_snapshot=fetch)
+        kwargs.update(overrides)
+        return self.execute(**kwargs)
+
+    def test_final_write_and_reverify(self):
+        self.assertEqual(self.run_final(), {"status":"COMPLETE","write_performed":True})
+        self.assertEqual(self.calls, ["prepare","write","fetch","verify"])
+
+    def test_final_noop_still_reverifies(self):
+        self.assertEqual(self.run_final(update=False),
+                         {"status":"COMPLETE","write_performed":False})
+        self.assertEqual(self.calls, ["prepare","fetch","verify"])
+
+    def test_prepare_rejection_prevents_write(self):
+        def reject(*args):
+            self.calls.append("prepare")
+            raise PermissionError("private")
+        with self.assertRaisesRegex(Stop,"CANONICAL_FINAL_PREPARE_STOP"):
+            self.run_final(prepare_end=reject)
+        self.assertEqual(self.calls,["prepare"])
+
+    def test_write_unknown_never_retries(self):
+        def fail(**kwargs):
+            self.calls.append("write")
+            raise TimeoutError("private")
+        with self.assertRaisesRegex(Stop,"FINAL_WRITE_UNKNOWN_REVERIFY_BEFORE_RETRY"):
+            self.run_final(update_file=fail)
+        self.assertEqual(self.calls,["prepare","write"])
+
+    def test_verify_stop_is_not_complete(self):
+        def stop(*args):
+            self.calls.append("verify")
+            return {"status":"STOP"}
+        with self.assertRaisesRegex(Stop,"CANONICAL_FINAL_VERIFY_STOP"):
+            self.run_final(verify_end=stop)
+        self.assertEqual(self.calls,["prepare","write","fetch","verify"])
+
+    def test_noop_verify_stop(self):
+        with self.assertRaisesRegex(Stop,"CANONICAL_FINAL_VERIFY_STOP"):
+            self.run_final(update=False, verify_end=lambda *args: {"status":"STOP"})
+        self.assertEqual(self.calls,["prepare","fetch"])
+
+    def test_missing_receipt_prevents_readback(self):
+        def missing(**kwargs):
+            self.calls.append("write")
+            return None
+        with self.assertRaisesRegex(Stop,"FINAL_WRITE_UNKNOWN_REVERIFY_BEFORE_RETRY"):
+            self.run_final(update_file=missing)
+        self.assertEqual(self.calls,["prepare","write"])
