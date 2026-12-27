@@ -46,11 +46,13 @@ python demo.py --conflict
 
 この節を汎用ジョブコンの開発経緯・進捗・実証結果の正本とする。利用者固有の設定、試験対象、実行記録は各利用者が非公開で管理する。
 
-**2026-12-27 進捗｜T16 GPT起動・結果受領の公開スモーク試験PASS。次はT13〜T15、T17と実運用統合。**
+**2026-12-27 進捗｜T16とT17の公開スモーク試験PASS。次は実運用統合、T13〜T15の異常系・安全性。**
 
 [手動実行 t09-t12.yml](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52044993235) で、公開・非公開各1件の一時ブランチ上で試験データを作成・取得・更新・再照合し、後処理まで成功。対象の正本は変更していない。
 
-2026-12-27 T16: GPTのGitHubコネクタから `.jobcon/trigger.txt` を作成（commit `6bef4d2`）→ `.github/workflows/t16-gpt-trigger.yml` のpush起動→実行ID `52045661187` をGPTが取得→ジョブ・ログを再取得。8単体テストとデモがPASS、実行ID・コミットSHA一致、job conclusion=success。利用者の手動起動なし。これは公開側のスモーク試験であり、Private正本取得・保存・終了syncへの自動統合ではない。起動は専用dispatch APIではなくGitHubのファイル書込を利用し、現行の試験用トリガーは初回作成方式。繰返し起動・重複防止・認証失敗時・ログ機密の検証は未実施。T13〜T15、T17〜T18を継続管理する。
+2026-12-27 T16: GPTのGitHubコネクタから `.jobcon/trigger.txt` を作成（commit `6bef4d2`）→ `.github/workflows/t16-gpt-trigger.yml` のpush起動→実行ID `52045661187` をGPTが取得→ジョブ・ログを再取得。8単体テストとデモがPASS、実行ID・コミットSHA一致、job conclusion=success。利用者の手動起動なし。これは公開側のスモーク試験であり、Private正本取得・保存・終了syncへの自動統合ではない。起動は専用dispatch APIではなくGitHubのファイル書込を利用し、現行の試験用トリガーは初回作成方式。繰返し起動・重複防止・認証失敗時・ログ機密の検証は未実施。T13〜T15、T17のトークン新規発行・重複防止、T18を継続管理する。
+
+2026-12-27 T17部分確認: `.jobcon/trigger.txt` をGPTからSHA条件付きで更新（commit `9482c17`）し、2回目のpush起動 [run 52046055615](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52046055615) がsuccess。手動起動なしで繰返し起動できた。ただしこの公開スモークWorkflowはGitHub Appトークンを発行せず、正本への書込も行わないため、T17の新規トークン取得と重複書込防止は未実証。
 
 ### 目的と責務
 
@@ -124,7 +126,7 @@ Driveは秘密を含まない設定の受渡しに使う案。発行済みトー
 | T14 | ログ・例外・成果物に秘密情報や非公開本文を残さない | 未実証 |
 | T15 | 成否を問わず短期トークンの失効処理と一時情報の破棄を行う | Actionsで正常時の両試験ブランチ削除・削除確認とトークン失効に成功。異常時は未実証 |
 | T16 | 実行IDと結果をGPTへ返す | [run 52045661187](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52045661187) PASS。公開側の起動・結果取得のみ。実運用は未統合 |
-| T17 | 再実行時に自動で新しいトークンを取得し重複書込を防ぐ | 未実証 |
+| T17 | 再実行時に自動で新しいトークンを取得し重複書込を防ぐ | GPTから2回目の自動起動 [run 52046055615](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52046055615) PASS。トークン新規取得・重複防止は未実証 |
 | T18 | 後処理を確認し、公開可能な合否・未確認事項・再開点をここに記録 | T12時点の中間記録済み。最終確認は未実施 |
 
 ## テスト
