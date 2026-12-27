@@ -1,0 +1,23 @@
+name: T16 GPT-triggered job controller smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.jobcon/trigger.txt'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run controller tests and demo
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest -q
+          python demo.py
+          echo "T16 RESULT PASS"
+          echo "T16 RUN_ID ${GITHUB_RUN_ID}"
+          echo "T16 COMMIT ${GITHUB_SHA}"
