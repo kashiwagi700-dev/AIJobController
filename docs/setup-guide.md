@@ -22,7 +22,7 @@ python -m unittest -v
 
 使用するWorkflow: [example-readonly.yml](../.github/workflows/example-readonly.yml)。`permissions: contents: read`、Checkoutの認証情報を保持しない設定、認証情報不要のメモリ内デモです。GitHub Appのインストール、Secretsの登録、Google Cloudの設定は**不要**です。
 
-**成功の意味**：公開版Pythonの単体テストとメモリ内の引継ぎ・競合停止の動作確認です。Private正本へのアクセス、保存、実運用の `verify_end COMPLETE` を証明しません。作者のGitHub Actions実行結果は別途確認が必要です。
+**成功の意味**：公開版Pythonの単体テストとメモリ内の引継ぎ・競合停止の動作確認です。Private正本へのアクセス、保存、実運用の `verify_end COMPLETE` を証明しません。作者のGitHub Actionsで [run 52054297628](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52054297628) が **success**。Pythonセットアップ、単体テスト、正常引継ぎ、競合停止、結果要約の各ステップがPASSしました。第三者のFork環境での再現性・所要時間は未検証です。
 
 ## 3. 自分の運用を設計する
 - [examples/sync.md](../examples/sync.md) を読み、AI・ジョブコン・利用者・認証済みアダプターの責務を決める。
