@@ -1,6 +1,6 @@
 """架空データで開始・終了・再取得の判定を検証する。"""
 import unittest
-from job_controller import Handoff, Record, Stop, assess, prepare_end, start, verify_end, verify_advance, verify_document
+from job_controller import Handoff, Record, Stop, assess, prepare_end, start, verify_end, verify_advance, verify_document, guarded_document_update
 
 
 class ControllerTest(unittest.TestCase):
@@ -78,3 +78,60 @@ class ControllerTest(unittest.TestCase):
                      ("", "old", "new", "", "new")):
             with self.subTest(args=args), self.assertRaises(Stop):
                 verify_document(*args)
+
+
+class GuardedUpdateTest(unittest.TestCase):
+    def test_success_once(self):
+        calls = []
+        def gate():
+            calls.append("gate")
+            return True
+        def write():
+            calls.append("write")
+            return {"version": "new"}
+        def read():
+            calls.append("read")
+            return {"version": "new", "content": "body"}
+        self.assertEqual(guarded_document_update(
+            authorize=gate, write_once=write, fetch_fresh=read,
+            expected_content="body", previous_version="old",
+            verify_receipt=lambda receipt, fetched: True), "VERIFIED")
+        self.assertEqual(calls, ["gate", "write", "read"])
+
+    def test_denied_never_writes(self):
+        calls = []
+        with self.assertRaisesRegex(Stop, "PREWRITE_NOT_AUTHORIZED"):
+            guarded_document_update(
+                authorize=lambda: False, write_once=lambda: calls.append("write"),
+                fetch_fresh=lambda: calls.append("read"), expected_content="body",
+                previous_version="old", verify_receipt=lambda a, b: True)
+        self.assertEqual(calls, [])
+
+    def test_ambiguous_write_never_retries(self):
+        calls = []
+        def write():
+            calls.append("write")
+            raise OSError("secret must not leak")
+        with self.assertRaisesRegex(Stop, "^WRITE_RESULT_UNKNOWN$"):
+            guarded_document_update(
+                authorize=lambda: True, write_once=write,
+                fetch_fresh=lambda: calls.append("read"),
+                expected_content="body", previous_version="old",
+                verify_receipt=lambda a, b: True)
+        self.assertEqual(calls, ["write"])
+
+    def test_readback_mismatch_stops(self):
+        with self.assertRaisesRegex(Stop, "DOCUMENT_REVERIFY_FAILED"):
+            guarded_document_update(
+                authorize=lambda: True, write_once=lambda: {"version":"new"},
+                fetch_fresh=lambda: {"version":"new","content":"tampered"},
+                expected_content="body", previous_version="old",
+                verify_receipt=lambda a,b: True)
+
+    def test_receipt_gate_stops(self):
+        with self.assertRaisesRegex(Stop, "RECEIPT_VERIFICATION_FAILED"):
+            guarded_document_update(
+                authorize=lambda: True, write_once=lambda: {"version":"new"},
+                fetch_fresh=lambda: {"version":"new","content":"body"},
+                expected_content="body", previous_version="old",
+                verify_receipt=lambda a,b: False)
