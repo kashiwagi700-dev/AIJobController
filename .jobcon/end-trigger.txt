@@ -1,3 +1,4 @@
 End-sync canonical completion requested
 Request: 2026-12-27-end-05
 Preflight is read-only; canonical COMPLETE requires private verify_end.
+request=2026-12-27-end-sync-restart-06
