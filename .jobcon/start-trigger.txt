@@ -1,4 +1,3 @@
-Start sync read-only preflight
-Request: 2026-12-27-start-03
-Validate handoff fields and public-safe fingerprints.
-No private data.
+Start sync 2026-12-27
+Purpose: resume canonical FreeCAD_Plant handoff and finish production end-sync connector integration.
+Read-only start preflight; no private writes.
