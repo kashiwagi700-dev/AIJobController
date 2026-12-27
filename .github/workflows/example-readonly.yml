@@ -1,0 +1,50 @@
+# Public, account-independent demonstration. No GitHub App or cloud secrets.
+name: Example - read-only job controller
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout public example
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run unit tests
+        run: python -m unittest -v
+      - name: Check normal handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          python demo.py | tee /tmp/jobcon-normal.txt
+          grep -Fx 'READY 並び順を確認' /tmp/jobcon-normal.txt
+          grep -Fx 'PREPARED' /tmp/jobcon-normal.txt
+          grep -Fx 'COMPLETE' /tmp/jobcon-normal.txt
+          grep -Fx 'READY 0件の表示を確認' /tmp/jobcon-normal.txt
+      - name: Check conflict stops safely
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python demo.py --conflict > /tmp/jobcon-conflict.txt 2>&1; then
+            echo 'ERROR: conflict unexpectedly succeeded'
+            exit 1
+          fi
+          cat /tmp/jobcon-conflict.txt
+          grep -Fx 'STOP RECORD_CHANGED' /tmp/jobcon-conflict.txt
+      - name: Summarize demonstrated scope
+        shell: bash
+        run: |
+          {
+            echo '## Read-only public example'
+            echo '- Unit tests executed.'
+            echo '- In-memory handoff and conflict-stop behavior checked.'
+            echo '- No GitHub App token, Private repository, cloud credentials or canonical write used.'
+            echo '- Workflow success does not prove production end-sync COMPLETE.'
+          } >> "$GITHUB_STEP_SUMMARY"
