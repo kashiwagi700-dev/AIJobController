@@ -172,3 +172,11 @@ python -m unittest -v
 本人の明示指示によりジョブコン起動（trigger `44bf49fac2b56f9c5faf397ef63382cb9e731112`）。[run 52048269865](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52048269865) の read-only preflight は success。認証済みGitHubコネクタでContextEngine/mainのREADME・rules/context.md・sync.md・projects/freecad_plant.jsonを再取得。規則SHA一致、Relationship/Conceptのblob一致、FreeCAD_Plant開発HEADは登録 `a390488` と実HEAD一致（ahead 0 / behind 0）。FreeCAD_Plant側に同期すべき新規変更なし。Private正本への書込なし。
 
 **重要**: 既存本番 `sync_controller.prepare_end/verify_end` の実呼出しと正式 `COMPLETE` は今回も未実施。read-only workflow successは正式な終了sync完走の証拠ではない。次回は公開側プレフライトを再度繰り返すのではなく、Private connector経路で既存本番最終判定を実行する。書込が不要なら no-op の `prepare_end` / `verify_end` により全参照の再照合を完了させる。書込が必要なら事前承認とSHA条件付き単回保存を要する。
+
+### 2026-12-27 出戻り防止の実装棚卸し
+
+Public `job_controller.py`、`connector_bridge.py`、`test_job_controller.py`、`end-sync-preflight.yml` と、Private `ContextEngine/main/sync_controller.py`、`prewrite_gate.py` の実コードを照合。既存の最終判定はPrivate側 `prepare_end` / `verify_end` が正本で、Publicアダプターはcallbackのみを持つ。現行Public Actionsは認証付き**読取専用**で、Private canonical Python関数を実行しない。Public CIへのPrivateソース転送は禁止。したがって、同じread-only workflowの再実行だけでは正式COMPLETEにならない。実装と実行境界の未接続が根本原因であり、模擬callbackテスト追加では解消しない。
+
+既存 `end-sync-preflight.yml` でConcept/RelationshipのSHA差分や開発HEAD差分を出力するだけでsuccess扱いする問題を修正。差分時はSTOP、正常読取時も `COMPLETE NOT_REACHED_READ_ONLY` を明示（commit `54b5bc3`）。検証トリガー `1446aa3`、[run 52048497968](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52048497968) を起動。記録時点では実行中であり、PASS未確定。
+
+**次の実装ゲート**: 認証済みGitHubコネクタとPrivate `sync_controller.prepare_end/verify_end` を同一の保護された実行経路で呼べるようにする。現行利用可能な公開ActionsにPrivate Pythonを取り込む案は採用しない。安全な実行経路がない限り正式COMPLETEと称さない。FreeCAD_Plant開発HEAD、Concept、Relationshipは最新実測で登録値一致。既存の2026-12-25 handoffを上書きしない。
