@@ -136,3 +136,5 @@ python -m unittest -v
 ```
 
 2026-12-27 開始sync読取プレフライト: GPTが `.jobcon/start-trigger.txt` を作成し、[run 52046158122](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52046158122) を自動起動。GitHub App短期トークン発行PASS、Private `ContextEngine` の4正本読取PASS、handoff存在確認PASS。`START_SYNC STOP REFERENCE_ACCESS_INCOMPLETE` で安全停止。登録参照先（RelationshipMemory、FreeCAD_Plant_Concept、FreeCAD_Plant）を現在のApp選択リポジトリ2件では網羅できない。権限追加は未承認・未実施。正本の書込なし。次工程は利用者の明示承認後のApp対象追加、再実行、SHA照合の判定確認。READY未達。
+
+2026-12-27 開始sync再試験: 利用者がGitHub Appの対象にRelationshipMemory・FreeCAD_Plant_Concept・FreeCAD_Plantを追加後、GPTからSHA条件付きで `.jobcon/start-trigger.txt` を更新（commit `6288fdf`）、[run 52046625580](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52046625580) がsuccess。ログで `START_SYNC CANONICAL_READ PASS`、`HANDOFF_PRESENT PASS`、`REFERENCES_MATCH PASS`、`READY` を確認。GitHub App読取権限でPrivate ContextEngineの4文書と参照3件のSHA/HEADを照合。公開ログにPrivate本文なし。これは開始syncの読取・照合プレフライトのREADYであり、次回再開点の詳細返却や既存sync_controller.pyとの完全統合を意味しない。終了syncの書込処理は未実装・未実行。
