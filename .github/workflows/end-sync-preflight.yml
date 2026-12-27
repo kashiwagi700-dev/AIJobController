@@ -71,11 +71,11 @@ jobs:
                   ref=refs[k]
                   got=api('/repos/'+ref['repo']+'/contents/'+ref['path']+'?ref='+ref['ref'])
                   if got.get('sha')!=ref.get('blob'):
-                      print('END_SYNC '+k.upper()+'_DIFF_REVIEW_REQUIRED')
+                      stop(k.upper()+'_DIFF_REVIEW_REQUIRED')
               ref=refs['development']
               got=api('/repos/'+ref['repo']+'/git/ref/heads/'+ref['ref'])
               if got['object']['sha']!=ref.get('commit'):
-                  print('END_SYNC DEVELOPMENT_ADVANCED_REVIEW_REQUIRED')
+                  stop('DEVELOPMENT_ADVANCED_REVIEW_REQUIRED')
               else:
                   print('END_SYNC DEVELOPMENT_UNCHANGED')
               print('END_SYNC REFERENCES_OBSERVED PASS')
@@ -84,6 +84,7 @@ jobs:
               for k in ('confirmed','unverified','next'):
                   print('END_SYNC '+k.upper()+'_SHA256 '+hashlib.sha256(handoff[k].encode()).hexdigest())
               print('END_SYNC PREWRITE_REVIEW_REQUIRED')
+              print('END_SYNC COMPLETE NOT_REACHED_READ_ONLY')
           except HTTPError as exc:
               stop('HTTP_'+str(exc.code))
           except Exception:
