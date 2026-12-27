@@ -1,0 +1,148 @@
+name: T09-T12 Isolated read-write check
+on:
+  workflow_dispatch:
+    inputs:
+      app_id:
+        description: 'Numeric GitHub App ID (never enter a key here)'
+        default: '6404388'
+        required: true
+        type: string
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify scope, roundtrip and revoke
+        shell: python
+        env:
+          APP_ID: ${{ inputs.app_id }}
+          APP_PRIVATE_KEY: ${{ secrets.JOBCON_APP_PRIVATE_KEY }}
+        run: |
+          import base64, datetime, hashlib, json, os, secrets, subprocess, sys, time
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          def require(ok):
+              if not ok:
+                  raise ValueError()
+
+          def api(token, path, method='GET', body=None):
+              request = Request('https://api.github.com' + path, method=method,
+                  headers={'Authorization':'Bearer ' + token, 'Accept':'application/vnd.github+json',
+                           'Content-Type':'application/json', 'User-Agent':'JobconProbe'},
+                  data=None if body is None else json.dumps(body).encode())
+              with build_opener(NoRedirect).open(request, timeout=15) as r:
+                  return None if r.status == 204 else json.load(r)
+
+          def enc(data):
+              return base64.urlsafe_b64encode(data).rstrip(b'=')
+
+          def sign():
+              key = os.environ.pop('APP_PRIVATE_KEY').encode()
+              ident = os.environ['APP_ID']
+              require(ident.isdecimal() and key)
+              now = int(time.time())
+              msg = enc(b'{"alg":"RS256","typ":"JWT"}') + b'.' + enc(json.dumps(
+                  dict(iss=ident,iat=now-60,exp=now+300)).encode())
+              with os.fdopen(os.memfd_create('sign'), 'wb') as fd:
+                  fd.write(key)
+                  fd.flush()
+                  fd.seek(0)
+                  sig = subprocess.run(['openssl','dgst','-sha256','-sign','/proc/self/fd/'+str(fd.fileno())],
+                      input=msg, pass_fds=(fd.fileno(),), capture_output=True, check=True, timeout=10).stdout
+              return (msg+b'.'+enc(sig)).decode()
+
+          def test_repo(token, repo, branch):
+              global stage
+              label = 'private' if repo['private'] else 'public'
+              root = '/repos/' + repo['full_name']
+              ref = root+'/git/ref/heads/'+branch
+              path = root+'/contents/'+branch+'.txt'
+              stage = label+' branch'
+              head = api(token,root+'/git/ref/heads/main')['object']['sha']
+              created = api(token,root+'/git/refs','POST',dict(ref='refs/heads/'+branch,sha=head))
+              require(created['ref']=='refs/heads/'+branch and created['object']['sha']==head)
+              try:
+                  for version in (1,2):
+                      stage = label+(' T10 create' if version==1 else ' T11 update')
+                      payload = ('jobcon-check '+str(version)+' '+branch+'\n').encode()
+                      body = dict(branch=branch, message='test: isolated roundtrip '+str(version)+' [skip ci]',
+                                  content=base64.b64encode(payload).decode())
+                      if version==2:
+                          body['sha']=old
+                      saved = api(token,path,'PUT',body)
+                      head = saved['commit']['sha']
+                      stage = label+(' T10 read' if version==1 else ' T12 verify')
+                      got = api(token,path+'?ref='+branch)
+                      old = got['sha']
+                      require(old==saved['content']['sha'] and base64.b64decode(got['content'])==payload)
+                      print(label, 'T10 PASS' if version==1 else 'T11 T12 PASS')
+              finally:
+                  previous = stage
+                  stage = label+' cleanup'
+                  require(api(token,ref)['object']['sha']==head)
+                  api(token,root+'/git/refs/heads/'+branch,'DELETE')
+                  try:
+                      api(token,ref)
+                  except HTTPError as exc:
+                      require(exc.code==404)
+                  else:
+                      raise ValueError()
+                  print(label, 'CLEANUP PASS')
+                  stage = previous
+
+          def run():
+              global stage
+              stage='signature'
+              jwt=sign()
+              owner=os.environ['GITHUB_REPOSITORY_OWNER']
+              stage='installation'
+              inst=api(jwt,'/users/'+owner+'/installation')
+              require(inst['account']['login']==owner and inst['repository_selection']=='selected'
+                      and inst['permissions'].get('contents')=='write' and not inst.get('suspended_at'))
+              endpoint='/app/installations/'+str(int(inst['id']))+'/access_tokens'
+              stage='T09 metadata'
+              token=api(jwt,endpoint,'POST',{'permissions':{'metadata':'read'}})['token']
+              try:
+                  scope=api(token,'/installation/repositories')
+                  repos=scope['repositories']
+                  require(scope['total_count']==len(repos)==2)
+                  require(all(r['owner']['login']==owner and r['default_branch']=='main' for r in repos))
+                  require([r['full_name'] for r in repos if not r['private']]==[os.environ['GITHUB_REPOSITORY']])
+                  require([hashlib.sha256(str(r['id']).encode()).hexdigest() for r in repos if r['private']]==
+                          ['a2d7b83c1e936d72fb4091beb318a0c1eb87699cb0f004dadd1039377e897c2d'])
+              finally:
+                  api(token,'/installation/token','DELETE')
+              stage='T09 token'
+              ids=[r['id'] for r in repos]
+              issued=api(jwt,endpoint,'POST',{'repository_ids':ids,'permissions':{'contents':'write'}})
+              token=issued['token']
+              try:
+                  ttl=datetime.datetime.fromisoformat(issued['expires_at'].replace('Z','+00:00')).timestamp()-time.time()
+                  require(180<ttl<=3660 and issued['permissions'].get('contents')=='write')
+                  scope=api(token,'/installation/repositories')
+                  require(scope['total_count']==2 and sorted(ids)==sorted(r['id'] for r in scope['repositories']))
+                  print('T09 PASS')
+                  branch='jobcon-probe-'+secrets.token_hex(10)
+                  print('Probe ID',branch)
+                  for repo in sorted(repos,key=lambda r:r['private']):
+                      test_repo(token,repo,branch)
+              finally:
+                  previous=stage
+                  stage='revoke'
+                  api(token,'/installation/token','DELETE')
+                  print('REVOKED')
+                  stage=previous
+
+          try:
+              run()
+          except HTTPError as exc:
+              sys.exit('STOP '+stage+' HTTP '+str(exc.code))
+          except Exception:
+              sys.exit('STOP '+stage)
