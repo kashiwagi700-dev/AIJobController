@@ -1,3 +1,3 @@
-T17 repeat GPT-triggered smoke
-Request: T17-20261227-01
-No credentials or private data.
+T18 generic guarded connector write tests
+Request: 2026-12-27-gate-01
+No private data.
