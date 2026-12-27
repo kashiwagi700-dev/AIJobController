@@ -1,0 +1,75 @@
+name: T05 Drive read check
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: 'Project number, project ID, probe file ID (space separated, no secrets)'
+        required: true
+        type: string
+permissions:
+  id-token: write
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify non-sensitive Drive fixture
+        env:
+          PROBE_CONFIG: ${{ inputs.config }}
+        shell: python
+        run: |
+          import hashlib, json, os, re, sys
+          from urllib.request import build_opener, HTTPRedirectHandler, Request
+          from urllib.parse import urlencode
+          from urllib.error import HTTPError
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          client = build_opener(NoRedirect)
+          def call(url, token=None, body=None, raw=False):
+              headers = {}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              if body:
+                  headers["Content-Type"] = "application/json"
+              req = Request(url, data=json.dumps(body).encode() if body else None, headers=headers)
+              with client.open(req, timeout=20) as response:
+                  return response.read(44) if raw else json.load(response)
+
+          stage = "config"
+          try:
+              number, project, fid = os.environ["PROBE_CONFIG"].split()
+              if not (re.fullmatch(r"[0-9]{6,20}", number) and
+                      re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", project) and
+                      re.fullmatch(r"[a-zA-Z0-9_-]{10,150}", fid)):
+                  raise ValueError()
+              provider = f"//iam.googleapis.com/projects/{number}/locations/global/workloadIdentityPools/aijobcontroller-pool/providers/github"
+              stage = "GitHub OIDC"
+              url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+              url += ("&" if "?" in url else "?") + urlencode({"audience": "https:" + provider})
+              subject = call(url, os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"])["value"]
+              stage = "Google STS"
+              access = call("https://sts.googleapis.com/v1/token", body={
+                  "audience": provider,
+                  "grantType": "urn:ietf:params:oauth:grant-type:token-exchange",
+                  "requestedTokenType": "urn:ietf:params:oauth:token-type:access_token",
+                  "subjectTokenType": "urn:ietf:params:oauth:token-type:jwt",
+                  "subjectToken": subject, "scope": "https://www.googleapis.com/auth/cloud-platform"
+              })["access_token"]
+              stage = "IAM"
+              account = f"aijobcontroller@{project}.iam.gserviceaccount.com"
+              token = call(f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{account}:generateAccessToken",
+                           access, {"scope": ["https://www.googleapis.com/auth/drive.readonly"], "lifetime": "300s"})["accessToken"]
+              stage = "Drive"
+              data = call(f"https://www.googleapis.com/drive/v3/files/{fid}?alt=media", token, raw=True)
+              stage = "fixture"
+              if hashlib.sha256(data).hexdigest() != "eee5852347392ed81219700aa05d689d8fc413c4d69316891397e1372f18f806":
+                  raise ValueError()
+              print("T05 DRIVE_READ PASS")
+          except HTTPError as exc:
+              sys.exit(f"T05 STOP {stage} HTTP {exc.code}")
+          except Exception:
+              sys.exit(f"T05 STOP {stage}")
