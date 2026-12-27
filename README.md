@@ -166,3 +166,9 @@ python -m unittest -v
 この区間の実装・単体検証はPublic AIJobControllerのみで、26件の模擬テストPASS（run 52047395243）。本人の本番移行指示と、正式な終了syncの本番完了は区別する。今回Private正本は未更新。現行の終了ジョブは読取専用であり、Private既存 `sync_controller.prepare_end/verify_end` を使った認証済みconnectorの正式終了判定は未実行。したがって **本番終了syncは `PREWRITE_REVIEW_REQUIRED`（未完了）**、`COMPLETE` を宣言しない。
 
 次回再開点: Public側 `connector_bridge` とPrivate側 `sync_controller` の実接続を認証済みconnector経路で行い、本人承認済み対象・差分を確定。必要な正本だけ条件付きで保存し、全参照を再取得して `verify_end` の `COMPLETE` を確認する。既存FreeCAD_PlantのS1/S2引継ぎ `current_handoff_2026_12_25` は維持。Private Actions・Private資産の公開CI転送は禁止。
+
+### 2026-12-27 本番「終了 sync」再実行
+
+本人の明示指示によりジョブコン起動（trigger `44bf49fac2b56f9c5faf397ef63382cb9e731112`）。[run 52048269865](https://github.com/kashiwagi700-dev/AIJobController/actions/runs/52048269865) の read-only preflight は success。認証済みGitHubコネクタでContextEngine/mainのREADME・rules/context.md・sync.md・projects/freecad_plant.jsonを再取得。規則SHA一致、Relationship/Conceptのblob一致、FreeCAD_Plant開発HEADは登録 `a390488` と実HEAD一致（ahead 0 / behind 0）。FreeCAD_Plant側に同期すべき新規変更なし。Private正本への書込なし。
+
+**重要**: 既存本番 `sync_controller.prepare_end/verify_end` の実呼出しと正式 `COMPLETE` は今回も未実施。read-only workflow successは正式な終了sync完走の証拠ではない。次回は公開側プレフライトを再度繰り返すのではなく、Private connector経路で既存本番最終判定を実行する。書込が不要なら no-op の `prepare_end` / `verify_end` により全参照の再照合を完了させる。書込が必要なら事前承認とSHA条件付き単回保存を要する。
