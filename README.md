@@ -1,5 +1,16 @@
 # AIJobController
 
+## はじめて利用する方へ — 公開ガイド
+
+このリポジトリは**Pythonの判定ロジックと試作デモ**を公開しています。実プロジェクトのPrivate正本を自動更新する完成済みサービスではありません。
+
+1. [導入ガイド](docs/setup-guide.md) — アカウント不要のデモから開始
+2. [再開・終了syncの汎用サンプル](examples/sync.md) — AIとジョブコンの責務分担
+3. [実行環境の選び方](docs/execution-environments.md) — GitHub Actions、Google Cloud、Drive、ChatGPTの違い
+4. [認証・アクセス権の設計](docs/access-permissions.md) — GitHub App、OIDC、最小権限と安全確認
+
+**公開上の注意**：既存の `.github/workflows/*sync*preflight.yml` は作者の試験環境向けで、汎用テンプレートではありません。Privateコード・本文・秘密鍵を公開CIへ持ち込まないでください。読取専用のジョブ実行成功と、正本の保存・再検証完了は別の状態です。
+
 AIと開発を再開するとき、前回どこまで確認できて、次に何を試すのか。
 AIJobController は、その引継ぎを記録し、作業中の競合や保存後の食い違いを検出する Python の試作です。
 
