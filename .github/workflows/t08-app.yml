@@ -1,0 +1,53 @@
+name: T08 GitHub App token check
+on:
+  workflow_dispatch:
+    inputs:
+      app_id:
+        description: 'Numeric GitHub App ID (never enter a key here)'
+        required: true
+        type: string
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check configuration
+        shell: bash
+        env:
+          APP_ID: ${{ inputs.app_id }}
+        run: |
+          [[ "$APP_ID" =~ ^[0-9]+$ ]] || exit 1
+      - name: Issue read-only token for this repository
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          app-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.JOBCON_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          skip-token-revoke: 'false'
+      - name: Check token scope without reading file contents
+        shell: python
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          import json, os, sys
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          try:
+              req = Request("https://api.github.com/installation/repositories", headers={
+                  "Authorization": "Bearer " + os.environ.pop("APP_TOKEN"),
+                  "Accept": "application/vnd.github+json",
+              })
+              with build_opener(NoRedirect).open(req, timeout=15) as response:
+                  info = json.load(response)
+              if info["total_count"] != 1 or [x["full_name"] for x in info["repositories"]] != [os.environ["GITHUB_REPOSITORY"]]:
+                  sys.exit("T08 STOP scope")
+              print("T08 TOKEN_SCOPE PASS")
+          except Exception:
+              sys.exit("T08 STOP authentication")
