@@ -5,9 +5,10 @@
 このリポジトリは**Pythonの判定ロジックと試作デモ**を公開しています。実プロジェクトのPrivate正本を自動更新する完成済みサービスではありません。
 
 1. [導入ガイド](docs/setup-guide.md) — アカウント不要のデモから開始
-2. [再開・終了syncの汎用サンプル](examples/sync.md) — AIとジョブコンの責務分担
-3. [実行環境の選び方](docs/execution-environments.md) — GitHub Actions、Google Cloud、Drive、ChatGPTの違い
-4. [認証・アクセス権の設計](docs/access-permissions.md) — GitHub App、OIDC、最小権限と安全確認
+2. [キッカーのサンプル](examples/JobController_Kicker.txt) と [使い方](docs/setup-guide.md#kicker) — チャットから命令を渡す手順
+3. [開始・再開・終了syncの汎用サンプル](examples/sync.md) — AIとジョブコンの責務分担
+4. [実行環境の選び方](docs/execution-environments.md) — GitHub Actions、Google Cloud、Drive、ChatGPTの違い
+5. [認証・アクセス権の設計](docs/access-permissions.md) — GitHub App、OIDC、最小権限と安全確認
 
 **公開上の注意**：既存の `.github/workflows/*sync*preflight.yml` は作者の試験環境向けで、汎用テンプレートではありません。Privateコード・本文・秘密鍵を公開CIへ持ち込まないでください。読取専用のジョブ実行成功と、正本の保存・再検証完了は別の状態です。
 
@@ -37,6 +38,8 @@ python -m unittest -v
 ```
 
 ### 日本語の命令を試す
+
+キッカーは、AIに「どのジョブを起動し、どこで止まって報告するか」を伝えるテキストです。[サンプル](examples/JobController_Kicker.txt)の添付だけでは実行されません。まずは次のコマンドで判定例を試せます。
 
 ```sh
 python demo.py 開始sync
