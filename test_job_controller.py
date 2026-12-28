@@ -44,6 +44,19 @@ class ControllerTest(unittest.TestCase):
         with self.assertRaises(Stop):
             Handoff("1", (), (), " ")
 
+    def test_literal_sync_commands(self):
+        for word, phase in (("開始", "start"), ("再開", "start"), ("終了", "end")):
+            for space in ("", " ", "　"):
+                command = word + space + "sync"
+                for errors in ((), ("DEVELOPMENT_DIFF",), ("RULE_SHA_DIFF",)):
+                    with self.subTest(command=command, errors=errors):
+                        self.assertEqual(assess(command, errors), assess(phase, errors))
+
+    def test_invalid_sync_commands(self):
+        for value in ("sync", "開始", "開始sync 終了sync", "終了sync!", None, []):
+            with self.subTest(value=value), self.assertRaisesRegex(Stop, "INVALID_PHASE"):
+                assess(value, ())
+
     def test_assess(self):
         """The generic decision preserves start/end and fail-closed behavior."""
         self.assertEqual(assess("start", ()), "READY")

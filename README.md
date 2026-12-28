@@ -36,7 +36,19 @@ python demo.py --conflict
 python -m unittest -v
 ```
 
-通常デモの表示例：
+### 日本語の命令を試す
+
+```sh
+python demo.py 開始sync
+python demo.py 再開sync
+python demo.py 終了sync
+```
+
+開始と再開は `DEMO READY`、終了は `DEMO ACTION_REQUIRED` を表示します。これはエラーがないと仮定した判定例です。外部接続や保存は行いません。
+
+Python からは `assess("開始sync", errors)` のように、命令と検証で得たエラーのタプルを渡せます。開始・再開は `start`、終了は `end` と同じ判定です。空白なし、半角空白1つ、全角空白1つに対応し、空白を含む場合は `python demo.py "開始 sync"` のように引用符で囲みます。`sync` 単独や複数の命令は拒否します。
+
+### 通常デモの表示例
 
 ```text
 READY 並び順を確認

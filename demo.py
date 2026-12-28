@@ -1,5 +1,5 @@
 """架空の検索機能を題材に、開発区間をメモリ内で再現する。外部接続は不要。"""
-from job_controller import Handoff, Record, Stop, prepare_end, start, verify_end
+from job_controller import assess, Handoff, Record, Stop, prepare_end, start, verify_end
 
 
 def demo(conflict=False):
@@ -26,9 +26,16 @@ def demo(conflict=False):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
+    parser.add_argument("command", nargs="?", help="開始sync / 再開sync / 終了sync の判定例")
     parser.add_argument("--conflict", action="store_true", help="正本の競合を再現")
     try:
-        demo(parser.parse_args().conflict)
+        args = parser.parse_args()
+        if args.command is None:
+            demo(args.conflict)
+        elif args.conflict:
+            parser.error("--conflict は通常デモ専用です")
+        else:
+            print("DEMO", assess(args.command, ()))
     except Stop as error:
         print("STOP", error)
         raise SystemExit(1)

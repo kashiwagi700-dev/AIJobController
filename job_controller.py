@@ -77,6 +77,13 @@ def verify_end(plan: Record, saved_version: str, fetched: Record, head: str) -> 
     return "COMPLETE"
 
 
+SYNC_COMMANDS = {
+    word + space + "sync": phase
+    for word, phase in (("開始", "start"), ("再開", "start"), ("終了", "end"))
+    for space in ("", " ", "　")
+}
+
+
 def assess(phase: str, errors: tuple[str, ...]) -> str:
     """Classify a verified snapshot without accessing repositories.
 
@@ -84,6 +91,9 @@ def assess(phase: str, errors: tuple[str, ...]) -> str:
     missing evidence and malformed input fail closed. This is a reusable
     decision, not an authorization to write.
     """
+    if not isinstance(phase, str):
+        raise Stop("INVALID_PHASE")
+    phase = SYNC_COMMANDS.get(phase, phase)
     if phase not in ("start", "end"):
         raise Stop("INVALID_PHASE")
     if not isinstance(errors, tuple) or any(not isinstance(e, str) or not e for e in errors):
