@@ -35,3 +35,31 @@
 認証情報、Private本文、利用者固有のリポジトリ一覧を公開ログ・サンプルに含めない。版競合、権限不足、応答不明時は停止して報告し、利用者の指示後に保存先を照合する。結果不明のまま再送しない。公開ActionsにPrivateの実装コードを移さない。
 
 **実装状態**：公開 `demo.py` は認証不要のメモリ内デモ。実際のGitHub正本との完全な開始・終了統合を保証するサンプルではありません。導入前に [実行環境](../docs/execution-environments.md) と [権限](../docs/access-permissions.md) を確認してください。
+
+<a id="summary"></a>
+
+## 短縮表示と引継ぎ生成
+
+リポジトリ直下の Python で試せます。すべて架空のデータです。
+
+```python
+from job_controller import build_handoff, compact_result, summarize_compare
+
+facts = dict(date="2026-01-01", phase="検索画面", confirmed="並び順",
+             unverified="検索結果が0件の場合", next="0件の表示を確認",
+             safety="既存データを保持", notes="動作例")
+handoff = build_handoff(branch="demo", head="rev-3",
+                        implementation_commit="rev-2", facts=facts)
+assert handoff["implementation"] == ["rev-2"]
+assert handoff["latest_commit"] == "rev-3"
+
+comparison = dict(ahead_by=2, behind_by=0, files=[dict(status="modified")])
+print(summarize_compare(comparison))
+result = dict(status="READY", errors=[], checks=dict(handoff=handoff))
+print(compact_result(result))
+```
+
+- 実装後に文書だけ更新した場合も、実装版と最新の開発版を分けて記録できます。複数の実装版を残す場合は `implementation=["rev-1", "rev-2"]` を渡します。末尾は確認済みの実装版と一致させてください。
+- `build_handoff` は辞書型の連携用です。メモリ内デモの `Handoff` とは形式が異なります。実運用では呼出側で版・日付・保存先の仕様を照合し、承認を確認してください。
+- 比較件数は取得したファイルの範囲です。変更内容や競合を別途確認します。表示用の要約は承認や保存後の再検証には使えません。
+- 正本と判定の完全なデータは実行環境に保持し、AIには必要な結果だけを渡します。エラーや次の作業に非公開情報が含まれる場合があるため、短縮結果も公開ログへ転送しないでください。

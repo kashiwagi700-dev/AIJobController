@@ -176,3 +176,63 @@ def guarded_document_update(*, authorize, write_once, fetch_fresh, expected_cont
     if verify_receipt(receipt, fetched) is not True:
         raise Stop("RECEIPT_VERIFICATION_FAILED")
     return "VERIFIED"
+
+
+def build_handoff(*, branch, head, implementation_commit, facts, implementation=None):
+    """辞書形式の保存候補を作る。版の実取得、承認、保存は呼出側が担当する。"""
+    from datetime import date
+
+    fields = {"date", "phase", "confirmed", "unverified", "next", "safety", "notes"}
+    if not isinstance(facts, dict) or set(facts) != fields:
+        raise Stop("INVALID_HANDOFF_FIELDS")
+    if implementation is None:
+        implementation = [implementation_commit]
+    if not isinstance(implementation, (list, tuple)) or not implementation:
+        raise Stop("INVALID_IMPLEMENTATION_HISTORY")
+    values = (branch, head, implementation_commit, *implementation, *facts.values())
+    if any(not isinstance(v, str) or not v.strip() for v in values):
+        raise Stop("MISSING_FIELD")
+    if implementation[-1] != implementation_commit:
+        raise Stop("IMPLEMENTATION_MISMATCH")
+    try:
+        if date.fromisoformat(facts["date"]).isoformat() != facts["date"]:
+            raise ValueError
+    except ValueError:
+        raise Stop("INVALID_HANDOFF_DATE") from None
+    return dict(facts, branch=branch, latest_commit=head,
+                implementation_head=implementation_commit, implementation=list(implementation))
+
+
+def summarize_compare(comparison):
+    """比較応答で取得した範囲だけを集計する。差分の承認には使わない。"""
+    if not isinstance(comparison, dict) or not isinstance(comparison.get("files"), list):
+        raise Stop("INVALID_COMPARE")
+    keys = ("ahead_by", "behind_by")
+    if any(type(comparison.get(k)) is not int or comparison[k] < 0 for k in keys):
+        raise Stop("INVALID_COMPARE")
+    counts = {}
+    for item in comparison["files"]:
+        status = item.get("status") if isinstance(item, dict) else None
+        if not isinstance(status, str) or not status.strip():
+            raise Stop("INVALID_COMPARE")
+        counts[status] = counts.get(status, 0) + 1
+    return {**{k: comparison[k] for k in keys}, "returned_files": len(comparison["files"]),
+            "by_status": counts}
+
+
+def compact_result(result):
+    """仲介者向けの表示専用要約。元の判定・証跡には手を加えない。"""
+    from copy import deepcopy
+
+    if not isinstance(result, dict) or not isinstance(result.get("status"), str) or not result["status"].strip():
+        raise Stop("INVALID_RESULT")
+    checks = result.get("checks", {})
+    if not isinstance(checks, dict):
+        raise Stop("INVALID_RESULT")
+    view = {key: result[key] for key in ("status", "errors", "next_action") if key in result}
+    view["checks"] = {key: checks[key] for key in ("write_performed",) if key in checks}
+    view["mismatches"] = [key for key, value in checks.items()
+                          if isinstance(value, dict) and value.get("match") is False]
+    if result["status"] == "READY" and isinstance(checks.get("handoff"), dict):
+        view["next_step"] = checks["handoff"].get("next")
+    return deepcopy(view)
